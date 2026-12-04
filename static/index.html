@@ -1,0 +1,479 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inkling</title>
+<style>
+  :root {
+    --bg: #ffffff; --side: #f7f7f8; --text: #1f1f1f; --muted: #6b6b70;
+    --border: #e5e5e7; --user: #f0f0f2; --accent: #10a37f; --code: #f6f6f7;
+    --add: #e6ffec; --addt: #116329; --del: #ffebe9; --delt: #82071e; --warn: #fff8e6; --warnb: #e8c66a;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#212121; --side:#171717; --text:#ececec; --muted:#9a9aa0;
+            --border:#333; --user:#2f2f2f; --code:#151515;
+            --add:#12301c; --addt:#7ee2a0; --del:#3a1517; --delt:#ff9b9b; --warn:#33290f; --warnb:#8a6d1c; }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--text);
+    font: 15px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  button { font: inherit; }
+  .app { display:flex; height:100vh; }
+  aside { width:260px; background:var(--side); border-right:1px solid var(--border);
+    display:flex; flex-direction:column; padding:10px; gap:8px; }
+  aside button.new { padding:10px 12px; border:1px solid var(--border); border-radius:10px;
+    background:var(--bg); color:var(--text); cursor:pointer; text-align:left; font-size:14px; }
+  aside button.new:hover { border-color:var(--muted); }
+  .convs { flex:1; overflow-y:auto; display:flex; flex-direction:column; gap:2px; }
+  .conv { display:flex; align-items:center; gap:6px; padding:8px 10px; border-radius:8px; cursor:pointer;
+    font-size:14px; white-space:nowrap; overflow:hidden; }
+  .conv span.t { flex:1; overflow:hidden; text-overflow:ellipsis; }
+  .conv .ic { opacity:.6; font-size:12px; }
+  .conv:hover, .conv.active { background:var(--user); }
+  .conv .del { visibility:hidden; border:0; background:none; color:var(--muted); cursor:pointer; }
+  .conv:hover .del { visibility:visible; }
+  .side-foot { font-size:12px; color:var(--muted); padding:4px 6px; }
+  main { flex:1; display:flex; flex-direction:column; min-width:0; }
+  header { display:flex; align-items:center; gap:12px; padding:10px 18px;
+    border-bottom:1px solid var(--border); flex-wrap:wrap; }
+  header .title { font-weight:600; }
+  .seg { display:flex; background:var(--user); border-radius:9px; padding:2px; }
+  .seg button { border:0; background:none; color:var(--muted); padding:3px 14px; border-radius:7px; cursor:pointer; font-size:13px; }
+  .seg button.on { background:var(--bg); color:var(--text); box-shadow:0 1px 3px rgba(0,0,0,.12); }
+  .ws-pill { font-size:12px; font-family:ui-monospace,Menlo,monospace; background:var(--user);
+    padding:3px 10px; border-radius:20px; max-width:340px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .ctrls { margin-left:auto; display:flex; align-items:center; gap:8px; font-size:13px; color:var(--muted); }
+  .ctrls select { background:var(--bg); color:var(--text); border:1px solid var(--border); border-radius:8px; padding:4px 8px; }
+  #chat { flex:1; overflow-y:auto; }
+  .inner { max-width:820px; margin:0 auto; padding:24px 20px 40px; }
+  .empty { text-align:center; margin-top:18vh; color:var(--muted); }
+  .empty h1 { color:var(--text); font-weight:600; font-size:28px; margin:0 0 8px; }
+  .open-ws { margin:22px auto 0; max-width:560px; text-align:left; }
+  .open-ws .row { display:flex; gap:8px; }
+  .open-ws input { flex:1; padding:10px 14px; border:1px solid var(--border); border-radius:10px;
+    background:var(--bg); color:var(--text); font:14px ui-monospace,Menlo,monospace; }
+  .open-ws button { padding:10px 16px; border-radius:10px; border:0; background:var(--text); color:var(--bg); cursor:pointer; }
+  .recent { margin-top:10px; display:flex; flex-wrap:wrap; gap:6px; }
+  .recent button { border:1px solid var(--border); background:var(--bg); color:var(--muted); border-radius:16px;
+    padding:2px 10px; font-size:12px; cursor:pointer; font-family:ui-monospace,Menlo,monospace; }
+  .err { color:var(--delt); font-size:13px; margin-top:8px; }
+  .tree { margin-top:14px; background:var(--code); border:1px solid var(--border); border-radius:10px;
+    padding:10px 14px; font:12px/1.5 ui-monospace,Menlo,monospace; max-height:220px; overflow:auto; white-space:pre; color:var(--text); }
+  .msg { margin:18px 0; }
+  .msg.user { display:flex; justify-content:flex-end; }
+  .msg.user .bubble { background:var(--user); padding:10px 16px; border-radius:18px; max-width:80%; white-space:pre-wrap; }
+  .msg.assistant .bubble { padding:0 2px; }
+  .bubble p { margin:0 0 12px; } .bubble p:last-child { margin-bottom:0; }
+  .bubble pre, .tool pre { background:var(--code); border:1px solid var(--border); border-radius:10px;
+    padding:12px 14px; overflow-x:auto; font-size:13px; }
+  .bubble code, .tool code { font-family: ui-monospace, Menlo, monospace; font-size:0.9em; }
+  .bubble :not(pre) > code { background:var(--code); padding:1px 5px; border-radius:5px; }
+  .bubble h1, .bubble h2, .bubble h3 { margin:16px 0 8px; line-height:1.3; }
+  .bubble ul, .bubble ol { padding-left:22px; margin:0 0 12px; }
+  details.think { margin-bottom:10px; color:var(--muted); font-size:14px; }
+  details.think summary { cursor:pointer; user-select:none; }
+  details.think div { white-space:pre-wrap; border-left:2px solid var(--border); padding-left:12px; margin-top:6px; }
+  .tool { margin:8px 0; border:1px solid var(--border); border-radius:10px; font-size:13px; overflow:hidden; }
+  .tool.pending { border-color:var(--warnb); }
+  .tool summary { cursor:pointer; padding:7px 12px; display:flex; gap:8px; align-items:center; list-style:none; user-select:none; }
+  .tool summary::-webkit-details-marker { display:none; }
+  .tool summary .name { font-weight:600; }
+  .tool summary .arg { font-family:ui-monospace,Menlo,monospace; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1; }
+  .tool .body { padding:0 12px 10px; }
+  .tool pre { margin:6px 0 0; max-height:360px; overflow:auto; font-size:12px; line-height:1.45; }
+  .tool .lbl { font-size:11px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); margin-top:8px; }
+  .diff .a { background:var(--add); color:var(--addt); display:block; }
+  .diff .d { background:var(--del); color:var(--delt); display:block; }
+  .diff .h { color:var(--muted); display:block; }
+  .approve { background:var(--warn); padding:10px 12px; display:flex; align-items:center; gap:10px; border-top:1px solid var(--warnb); }
+  .approve span { flex:1; }
+  .approve button { border:0; border-radius:8px; padding:5px 14px; cursor:pointer; }
+  .approve .yes { background:var(--accent); color:#fff; }
+  .approve .no { background:var(--user); color:var(--text); }
+  .stats { font-size:12px; color:var(--muted); margin-top:6px; font-variant-numeric:tabular-nums; }
+  .cursor::after { content:"▋"; animation:blink 1s steps(2) infinite; margin-left:2px; }
+  @keyframes blink { 50% { opacity:0; } }
+  .composer { padding:0 20px 18px; }
+  .box { max-width:820px; margin:0 auto; display:flex; align-items:flex-end; gap:8px;
+    border:1px solid var(--border); border-radius:24px; padding:8px 8px 8px 18px; background:var(--bg);
+    box-shadow:0 2px 12px rgba(0,0,0,.06); }
+  textarea { flex:1; border:0; outline:none; resize:none; background:transparent; color:var(--text);
+    font:inherit; max-height:200px; padding:6px 0; }
+  #send { width:36px; height:36px; border-radius:50%; border:0; background:var(--text);
+    color:var(--bg); cursor:pointer; font-size:16px; flex-shrink:0; }
+  #send:disabled { opacity:.3; cursor:default; }
+  .hint { text-align:center; font-size:12px; color:var(--muted); margin-top:8px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside>
+    <button class="new" id="newChat">＋ New chat</button>
+    <div class="convs" id="convs"></div>
+    <div class="side-foot" id="status">Connecting…</div>
+  </aside>
+  <main>
+    <header>
+      <span class="title">Inkling 2 Mini</span>
+      <div class="seg" id="modeSeg">
+        <button data-mode="chat">Chat</button>
+        <button data-mode="code">Code</button>
+      </div>
+      <span class="ws-pill" id="wsPill" hidden></span>
+      <div class="ctrls">
+        <span id="permWrap" hidden>Permissions
+          <select id="perm" title="What the agent may do without asking">
+            <option value="ask">Ask before edits &amp; commands</option>
+            <option value="auto-edits">Auto-edit, ask for commands</option>
+            <option value="auto">Allow everything</option>
+          </select>
+        </span>
+        <span>Thinking
+          <select id="effort">
+            <option value="none">Off</option>
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+          </select>
+        </span>
+      </div>
+    </header>
+    <div id="chat"><div class="inner" id="msgs"></div></div>
+    <div class="composer">
+      <div class="box">
+        <textarea id="input" rows="1" placeholder="Message Inkling…"></textarea>
+        <button id="send" title="Send">↑</button>
+      </div>
+      <div class="hint" id="hint"></div>
+    </div>
+  </main>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const LS = {
+  get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
+  set(k, v) { localStorage.setItem(k, JSON.stringify(v)); },
+};
+let convs = LS.get("inkling.convs", []);
+let current = null;            // active conversation
+let mode = LS.get("inkling.mode", "chat");
+let pendingWs = null;          // workspace chosen for a new Code chat: {path, tree, is_git}
+let controller = null;         // AbortController while streaming
+const nodes = new WeakMap();   // item -> DOM node (never persisted)
+const save = () => LS.set("inkling.convs", convs);
+
+// ---------- markdown (tiny, offline) ----------
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+function inline(s) {
+  return esc(s)
+    .replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/(^|[^*\w])[*_]([^*_\n]+)[*_](?!\w)/g, "$1<em>$2</em>")
+    .replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+}
+function md(src) {
+  const out = []; const lines = src.split("\n"); let i = 0;
+  while (i < lines.length) {
+    const l = lines[i]; let m;
+    if (/^\s*```/.test(l)) {
+      const buf = []; i++;
+      while (i < lines.length && !/^\s*```/.test(lines[i])) buf.push(lines[i++]);
+      i++; out.push("<pre><code>" + esc(buf.join("\n")) + "</code></pre>"); continue;
+    }
+    if ((m = l.match(/^(#{1,3})\s+(.*)/))) { out.push(`<h${m[1].length}>${inline(m[2])}</h${m[1].length}>`); i++; continue; }
+    if (/^\s*([-*]|\d+\.)\s+/.test(l)) {
+      const ordered = /^\s*\d+\./.test(l); const items = [];
+      while (i < lines.length && /^\s*([-*]|\d+\.)\s+/.test(lines[i]))
+        items.push("<li>" + inline(lines[i++].replace(/^\s*([-*]|\d+\.)\s+/, "")) + "</li>");
+      out.push(ordered ? `<ol>${items.join("")}</ol>` : `<ul>${items.join("")}</ul>`); continue;
+    }
+    if (!l.trim()) { i++; continue; }
+    const para = [];
+    while (i < lines.length && lines[i].trim() && !/^(\s*```|#{1,3}\s|\s*([-*]|\d+\.)\s)/.test(lines[i])) para.push(lines[i++]);
+    out.push("<p>" + inline(para.join("\n")).replace(/\n/g, "<br>") + "</p>");
+  }
+  return out.join("");
+}
+function diffHtml(d) {
+  return d.split("\n").map(l => {
+    const c = /^(\+\+\+|---|@@)/.test(l) ? "h" : l[0] === "+" ? "a" : l[0] === "-" ? "d" : "";
+    return c ? `<span class="${c}">${esc(l) || " "}</span>` : esc(l) + "\n";
+  }).join("");
+}
+
+// ---------- header / mode ----------
+function convMode() { return current ? (current.mode || "chat") : mode; }
+function renderHeader() {
+  const m = convMode();
+  document.querySelectorAll("#modeSeg button").forEach(b => b.classList.toggle("on", b.dataset.mode === m));
+  $("permWrap").hidden = m !== "code";
+  const ws = current?.workspace || (m === "code" && pendingWs?.path);
+  $("wsPill").hidden = !(m === "code" && ws);
+  $("wsPill").textContent = "📁 " + (ws || ""); $("wsPill").title = ws || "";
+  $("effort").value = LS.get(`inkling.effort.${m}`, m === "code" ? "low" : "medium");
+  $("input").placeholder = m === "code" ? (ws ? "Describe what to build or change…" : "Open a project folder first") : "Message Inkling…";
+  $("hint").textContent = m === "code"
+    ? "Code mode: the model reads, edits and runs commands inside the project folder · Enter to send"
+    : "Running locally with llama.cpp · Enter to send, Shift+Enter for newline";
+}
+document.querySelectorAll("#modeSeg button").forEach(b => b.onclick = () => {
+  if (controller) return;
+  mode = b.dataset.mode; LS.set("inkling.mode", mode);
+  if (current && (current.mode || "chat") !== mode) current = null;
+  renderAll();
+});
+$("effort").onchange = () => LS.set(`inkling.effort.${convMode()}`, $("effort").value);
+$("perm").value = LS.get("inkling.perm", "ask");
+$("perm").onchange = () => LS.set("inkling.perm", $("perm").value);
+
+// ---------- sidebar ----------
+function renderSidebar() {
+  const el = $("convs"); el.innerHTML = "";
+  for (const c of convs) {
+    const d = document.createElement("div");
+    d.className = "conv" + (c === current ? " active" : "");
+    d.title = c.workspace || "";
+    d.innerHTML = `<span class="ic">${c.mode === "code" ? "⌨︎" : "💬"}</span><span class="t">${esc(c.title)}</span><button class="del" title="Delete">✕</button>`;
+    d.onclick = () => { if (!controller) { current = c; mode = c.mode || "chat"; renderAll(); } };
+    d.querySelector(".del").onclick = e => {
+      e.stopPropagation(); if (controller) return;
+      convs = convs.filter(x => x !== c); if (current === c) current = null;
+      save(); renderAll();
+    };
+    el.appendChild(d);
+  }
+}
+
+// ---------- message rendering ----------
+function statsText(s) {
+  if (!s) return "";
+  if (s.steps !== undefined)
+    return `${s.steps} model call${s.steps === 1 ? "" : "s"} · ${s.gen} tokens generated · ${s.gen_tps.toFixed(1)} tok/s · ${s.prompt} prompt tokens processed · total ${s.total.toFixed(1)}s`;
+  return `${s.completion} tokens · ${s.genTps.toFixed(1)} tok/s · prompt ${s.prompt} tok @ ${s.promptTps.toFixed(0)} tok/s · first token ${s.ttft.toFixed(2)}s · total ${s.total.toFixed(1)}s`;
+}
+function assistantHtml(m, streaming) {
+  let html = "";
+  if (m.reasoning) html += `<details class="think"${streaming && !m.content ? " open" : ""}><summary>${streaming && !m.content ? "Thinking…" : "Thought process"}</summary><div>${esc(m.reasoning)}</div></details>`;
+  return html + md(m.content || "");
+}
+const TOOL_ICON = { running: "⏳", pending: "✋", ok: "✓", error: "✗", denied: "⊘" };
+function toolArg(it) {
+  const a = it.args || {};
+  return a.command ?? a.path ?? a.pattern ?? "";
+}
+function toolNode(it) {
+  const d = document.createElement("details");
+  d.className = "tool" + (it.status === "pending" ? " pending" : "");
+  if (it.status === "pending" || (it.status === "error" && it.name !== "read_file")) d.open = true;
+  let body = "";
+  if (it.preview) body += `<div class="lbl">${it.name === "run_command" ? "Command" : "Changes"}</div><pre class="diff">${it.name === "run_command" ? esc(it.preview) : diffHtml(it.preview)}</pre>`;
+  else if (it.name === "search" || it.name === "list_files" || it.name === "read_file") body += `<div class="lbl">Arguments</div><pre>${esc(JSON.stringify(it.args, null, 1))}</pre>`;
+  if (it.output !== undefined) body += `<div class="lbl">Result</div><pre>${esc(it.output)}</pre>`;
+  d.innerHTML = `<summary><span>${TOOL_ICON[it.status] || "•"}</span><span class="name">${esc(it.name)}</span><span class="arg">${esc(toolArg(it))}</span></summary><div class="body">${body}</div>`;
+  if (it.status === "pending") {
+    const ap = document.createElement("div"); ap.className = "approve";
+    ap.innerHTML = `<span>Allow Inkling to ${it.name === "run_command" ? "run this command" : "make this change"}?</span><button class="no">Deny</button><button class="yes">Allow</button>`;
+    ap.querySelector(".yes").onclick = e => { e.preventDefault(); approve(it, true); };
+    ap.querySelector(".no").onclick = e => { e.preventDefault(); approve(it, false); };
+    d.appendChild(ap);
+  }
+  return d;
+}
+function itemNode(it, streaming = false) {
+  if (it.kind === "tool") return toolNode(it);
+  const d = document.createElement("div");
+  if (it.kind === "stats") { d.className = "stats"; d.textContent = statsText(it.stats); return d; }
+  d.className = "msg " + (it.kind === "user" ? "user" : "assistant");
+  const b = document.createElement("div"); b.className = "bubble"; d.appendChild(b);
+  if (it.kind === "user") b.textContent = it.content;
+  else { b.innerHTML = assistantHtml(it, streaming); b.classList.toggle("cursor", streaming); }
+  if (it.stats) { const s = document.createElement("div"); s.className = "stats"; s.textContent = statsText(it.stats); d.appendChild(s); }
+  return d;
+}
+function update(it, streaming = false) {   // re-render one item in place
+  const old = nodes.get(it); const n = itemNode(it, streaming);
+  if (old && old.tagName === "DETAILS" && n.tagName === "DETAILS" && it.status !== "pending" && old.open) n.open = true;
+  nodes.set(it, n);
+  old ? old.replaceWith(n) : $("msgs").appendChild(n);
+  scrollDown();
+}
+// chat-mode messages map onto the same item renderer
+const chatItems = c => c.messages.map(m => m.role === "user" ? { kind: "user", content: m.content } : Object.assign(m, { kind: "assistant" }));
+
+function renderEmpty() {
+  const msgs = $("msgs");
+  if (convMode() === "chat") {
+    msgs.innerHTML = `<div class="empty"><h1>What can I help with?</h1>Inkling 2 Mini · running 100% on this Mac</div>`;
+    return;
+  }
+  const recent = LS.get("inkling.recentWs", []);
+  msgs.innerHTML = `<div class="empty"><h1>What should we build?</h1>Open a project folder and Inkling will read, edit and run code inside it.
+    <div class="open-ws"><div class="row"><input id="wsInput" placeholder="/Users/you/Projects/my-app" value="${esc(pendingWs?.path || recent[0] || "")}"><button id="wsOpen">Open</button></div>
+    <div class="recent">${recent.map(r => `<button data-p="${esc(r)}">${esc(r.replace(/^\/Users\/[^/]+/, "~"))}</button>`).join("")}</div>
+    <div class="err" id="wsErr"></div>${pendingWs ? `<div class="tree">${esc(pendingWs.path)}${pendingWs.is_git ? "  (git)" : ""}\n${esc(pendingWs.tree)}</div>` : ""}</div></div>`;
+  $("wsOpen").onclick = () => openWorkspace($("wsInput").value);
+  $("wsInput").onkeydown = e => { if (e.key === "Enter") openWorkspace($("wsInput").value); };
+  msgs.querySelectorAll(".recent button").forEach(b => b.onclick = () => openWorkspace(b.dataset.p));
+}
+async function openWorkspace(path) {
+  const r = await fetch("/api/workspace", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path }) }).then(r => r.json());
+  if (!r.ok) { $("wsErr").textContent = r.error; return; }
+  pendingWs = r;
+  LS.set("inkling.recentWs", [r.path, ...LS.get("inkling.recentWs", []).filter(p => p !== r.path)].slice(0, 6));
+  renderAll(); $("input").focus();
+}
+
+function renderAll() {
+  renderHeader(); renderSidebar();
+  const msgs = $("msgs"); msgs.innerHTML = "";
+  const items = !current ? [] : current.mode === "code" ? current.items : chatItems(current);
+  if (!items.length) return renderEmpty();
+  for (const it of items) { const n = itemNode(it); nodes.set(it, n); msgs.appendChild(n); }
+  scrollDown();
+}
+const scrollDown = () => { const c = $("chat"); if (c.scrollHeight - c.scrollTop - c.clientHeight < 300) c.scrollTop = c.scrollHeight; };
+
+// ---------- chat mode ----------
+async function sendChat(text) {
+  if (!current) { current = { id: Date.now(), mode: "chat", title: text.slice(0, 40), messages: [] }; convs.unshift(current); }
+  current.messages.push({ role: "user", content: text });
+  const reply = { role: "assistant", content: "", reasoning: "" };
+  current.messages.push(reply);
+  renderAll(); $("chat").scrollTop = 1e9;
+  const it = current.messages.at(-1); update(it, true);
+
+  const t0 = performance.now(); let tFirst = null, timings = null;
+  try {
+    const res = await fetch("/v1/chat/completions", {
+      method: "POST", signal: controller.signal, headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "inkling-2-mini", stream: true,
+        messages: current.messages.slice(0, -1).map(({ role, content }) => ({ role, content })),
+        chat_template_kwargs: { reasoning_effort: $("effort").value },
+      }),
+    });
+    if (!res.ok) throw new Error(await res.text());
+    await readLines(res, line => {
+      if (!line.startsWith("data:")) return;
+      const data = line.slice(5).trim(); if (data === "[DONE]") return;
+      const j = JSON.parse(data);
+      if (j.timings) timings = j.timings;
+      const delta = j.choices?.[0]?.delta || {};
+      if (delta.reasoning_content || delta.content) {
+        tFirst ??= performance.now();
+        reply.reasoning += delta.reasoning_content || "";
+        reply.content += delta.content || "";
+        update(reply, true);
+      }
+    });
+  } catch (e) {
+    if (e.name !== "AbortError") reply.content += `\n\n**Error:** ${e.message}`;
+  }
+  const t1 = performance.now();
+  if (timings) reply.stats = {
+    prompt: timings.prompt_n, promptTps: timings.prompt_per_second || 0,
+    completion: timings.predicted_n, genTps: timings.predicted_per_second || 0,
+    ttft: ((tFirst ?? t1) - t0) / 1000, total: (t1 - t0) / 1000,
+  };
+  update(reply);
+}
+
+// ---------- code mode (agent) ----------
+async function sendCode(text) {
+  if (!current) {
+    if (!pendingWs) { $("wsErr") && ($("wsErr").textContent = "Open a project folder first."); return false; }
+    current = { id: Date.now(), mode: "code", workspace: pendingWs.path, title: text.slice(0, 40), api: [], items: [] };
+    convs.unshift(current); pendingWs = null;
+  }
+  const conv = current;
+  conv.api.push({ role: "user", content: text });
+  conv.items.push({ kind: "user", content: text });
+  renderAll(); $("chat").scrollTop = 1e9;
+
+  let cur = null;           // assistant item currently streaming
+  const tools = {};
+  const assistant = () => { if (!cur) { cur = { kind: "assistant", content: "", reasoning: "" }; conv.items.push(cur); } return cur; };
+  try {
+    const res = await fetch("/api/agent", {
+      method: "POST", signal: controller.signal, headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ workspace: conv.workspace, messages: conv.api, effort: $("effort").value, mode: $("perm").value }),
+    });
+    await readLines(res, line => {
+      if (!line.trim()) return;
+      const ev = JSON.parse(line);
+      switch (ev.type) {
+        case "reasoning": assistant().reasoning += ev.text; update(cur, true); break;
+        case "content": assistant().content += ev.text; update(cur, true); break;
+        case "message":
+          conv.api.push(ev.message);
+          if (cur) { if (!cur.content && !cur.reasoning) { conv.items.splice(conv.items.indexOf(cur), 1); nodes.get(cur)?.remove(); } else update(cur); cur = null; }
+          break;
+        case "tool_call": {
+          const it = { kind: "tool", id: ev.id, name: ev.name, args: ev.args, preview: ev.preview, status: "running" };
+          tools[ev.id] = it; conv.items.push(it); update(it); break;
+        }
+        case "approval": tools[ev.id].status = "pending"; update(tools[ev.id]); break;
+        case "tool_result": {
+          const it = tools[ev.id];
+          it.output = ev.output;
+          it.status = ev.ok ? "ok" : ev.output.startsWith("The user denied") ? "denied" : "error";
+          update(it); break;
+        }
+        case "stats": { const s = { kind: "stats", stats: ev }; conv.items.push(s); update(s); break; }
+        case "error": { const e = assistant(); e.content += `\n\n**Error:** ${ev.error}`; update(e); break; }
+      }
+    });
+  } catch (e) {
+    if (e.name !== "AbortError") { const a = assistant(); a.content += `\n\n**Error:** ${e.message}`; update(a); }
+    else { const s = { kind: "assistant", content: "_Stopped._" }; conv.items.push(s); update(s); }
+  }
+  // a stopped run can leave an unanswered tool call; drop it so the next request is valid
+  const last = conv.api.at(-1);
+  if (last?.role === "assistant" && last.tool_calls) {
+    const answered = new Set(conv.api.filter(m => m.role === "tool").map(m => m.tool_call_id));
+    if (last.tool_calls.some(t => !answered.has(t.id))) conv.api.pop();
+  }
+  for (const it of Object.values(tools)) if (it.status === "running" || it.status === "pending") it.status = "denied";
+  if (cur) update(cur);
+  return true;
+}
+async function approve(it, allow) {
+  it.status = "running"; update(it);
+  await fetch("/api/approve", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: it.id, allow }) });
+}
+
+// ---------- shared ----------
+async function readLines(res, onLine) {
+  if (!res.ok) throw new Error(await res.text());
+  const reader = res.body.getReader(); const dec = new TextDecoder(); let buf = "";
+  while (true) {
+    const { value, done } = await reader.read(); if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let idx;
+    while ((idx = buf.indexOf("\n")) >= 0) { const line = buf.slice(0, idx); buf = buf.slice(idx + 1); onLine(line.trim()); }
+  }
+  if (buf.trim()) onLine(buf.trim());
+}
+async function send() {
+  const text = $("input").value.trim();
+  if (!text || controller) return;
+  if (convMode() === "code" && !current && !pendingWs) { $("wsErr") && ($("wsErr").textContent = "Open a project folder first."); return; }
+  $("input").value = ""; autosize();
+  controller = new AbortController(); setBusy(true);
+  try { convMode() === "code" ? await sendCode(text) : await sendChat(text); }
+  finally { controller = null; setBusy(false); save(); renderSidebar(); }
+}
+function setBusy(b) { $("send").textContent = b ? "■" : "↑"; $("send").title = b ? "Stop" : "Send"; }
+$("send").onclick = () => controller ? controller.abort() : send();
+$("input").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } });
+function autosize() { const t = $("input"); t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, 200) + "px"; }
+$("input").addEventListener("input", autosize);
+$("newChat").onclick = () => { if (!controller) { current = null; pendingWs = null; renderAll(); $("input").focus(); } };
+
+fetch("/health").then(r => r.ok ? "● Model loaded (local)" : "Model loading…")
+  .catch(() => "Server offline").then(t => $("status").textContent = t);
+renderAll(); $("input").focus();
+</script>
+</body>
+</html>
